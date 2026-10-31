@@ -8,6 +8,9 @@ import {
   validate,
   canonicalJson,
   sha256Hex,
+  inspectDescriptor,
+  runAapDoctor,
+  runAapCli,
 } from '../index.js'
 
 function makeDescriptor(overrides = {}) {
@@ -351,5 +354,39 @@ describe('distributed execution_plane, egress_class, and economy (#12)', () => {
     assert.equal(r2.valid, false)
     assert.ok(r2.errors.includes('adk.workflow_type_unknown:random_walk'))
   })
+
+  test('AAP doctor, inspectDescriptor, and errors CLI commands (#14)', () => {
+    const doc = runAapDoctor()
+    assert.equal(doc.healthy, true)
+
+    const cliDoc = runAapCli(['doctor', '--json'])
+    assert.equal(cliDoc.exitCode, 0)
+    assert.equal(JSON.parse(cliDoc.output).healthy, true)
+
+    const cliErr = runAapCli(['errors', 'E_AAP_SIGNATURE_MISMATCH', '--json'])
+    assert.equal(cliErr.exitCode, 0)
+    assert.equal(JSON.parse(cliErr.output).code, 'E_AAP_SIGNATURE_MISMATCH')
+
+    const inspected = inspectDescriptor(makeDescriptor())
+    assert.equal(inspected.valid, true)
+    assert.equal(inspected.protocol, 'AAP/0.1')
+  })
+
+  test('runAapCli writes to CLI and optional --output file (#15)', async () => {
+    const { mkdtempSync, readFileSync, rmSync } = await import('node:fs')
+    const { tmpdir } = await import('node:os')
+    const { join } = await import('node:path')
+    const tmpDir = mkdtempSync(join(tmpdir(), 'aap-out-'))
+    try {
+      const outFile = join(tmpDir, 'doctor.json')
+      const res = runAapCli(['doctor', '--output', outFile])
+      assert.equal(res.exitCode, 0)
+      assert.match(res.output, /HEALTHY/)
+      assert.equal(JSON.parse(readFileSync(outFile, 'utf8')).healthy, true)
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true })
+    }
+  })
 })
+
 

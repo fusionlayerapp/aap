@@ -11,7 +11,11 @@
  */
 
 import { createHash } from 'node:crypto'
-import { readFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
+import { AAP_ERROR_CATALOG, lookupAapError } from './errors.js'
+
+const NL = String.fromCharCode(10)
 
 const VALID_SIDE_EFFECTS = new Set([
   'none', 'network', 'file_read', 'file_write',
@@ -259,27 +263,171 @@ export function validate(descriptor) {
   return { valid: errors.length === 0, errors }
 }
 
-export { canonicalJson, sha256Hex }
+export function inspectDescriptor(descriptor) {
+  const res = validate(descriptor)
+  const clone = JSON.parse(JSON.stringify(descriptor || {}))
+  delete clone.descriptor_signature
+  const computed = sha256Hex(canonicalJson(clone))
+  return {
+    protocol: 'AAP/0.1',
+    valid: res.valid,
+    id: descriptor?.id || null,
+    name: descriptor?.name || null,
+    version: descriptor?.version || null,
+    execution_plane: descriptor?.execution_plane || 'local',
+    egress_class: descriptor?.egress_class || 'local-only',
+    catalog_tier: descriptor?.catalog_tier || 'primitive',
+    side_effects: descriptor?.side_effects || [],
+    declaredSignature: descriptor?.descriptor_signature || null,
+    computedSignature: `sha256:${computed}`,
+    errors: res.errors,
+    catalogEntries: res.errors.map((e) => lookupAapError(e)).filter(Boolean),
+  }
+}
 
-// CLI
-if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
-  const file = process.argv[2]
+export function runAapDoctor() {
+  const sample = {
+    aap_version: '0.1',
+    id: 'doc-1',
+    name: 'doctor_probe',
+    version: '1.0.0',
+    description: 'Doctor self-check descriptor',
+    side_effects: ['none'],
+    input_schema: { type: 'object' },
+  }
+  sample.descriptor_signature = `sha256:${sha256Hex(canonicalJson(sample))}`
+  const res = validate(sample)
+  const checks = [
+    { name: 'canonical_descriptor_signing', status: res.valid ? 'ok' : 'error', detail: 'Canonical JSON + SHA-256 signature verified' },
+    { name: 'error_catalog', status: Object.keys(AAP_ERROR_CATALOG).length >= 5 ? 'ok' : 'error', detail: `${Object.keys(AAP_ERROR_CATALOG).length} structured error codes registered` },
+  ]
+  return { healthy: checks.every((c) => c.status === 'ok'), protocol: 'AAP/0.1', checks }
+}
+
+export function writeAapOutputFile(filePath, payload, textOutput, { append = false } = {}) {
+  if (!filePath) return null
+  const abs = resolve(filePath)
+  mkdirSync(dirname(abs), { recursive: true })
+  const lower = abs.toLowerCase()
+  if (append || lower.endsWith('.jsonl') || lower.endsWith('.ndjson')) {
+    const line = JSON.stringify(payload !== undefined ? payload : { output: textOutput }) + NL
+    if (append) appendFileSync(abs, line, 'utf8')
+    else writeFileSync(abs, line, 'utf8')
+    return abs
+  }
+  const content =
+    lower.endsWith('.json') && payload !== undefined
+      ? JSON.stringify(payload, null, 2) + NL
+      : String(textOutput) + (String(textOutput).endsWith(NL) ? '' : NL)
+  writeFileSync(abs, content, 'utf8')
+  return abs
+}
+
+function extractOption(argv, flags) {
+  let value = null
+  const rest = []
+  for (let i = 0; i < argv.length; i += 1) {
+    const token = argv[i]
+    const eqFlag = flags.find((f) => token.startsWith(`${f}=`))
+    if (eqFlag) {
+      value = token.slice(eqFlag.length + 1)
+      continue
+    }
+    if (flags.includes(token)) {
+      if (i + 1 < argv.length) {
+        value = argv[i + 1]
+        i += 1
+      }
+      continue
+    }
+    rest.push(token)
+  }
+  return { value, rest }
+}
+
+export function runAapCli(argv = process.argv.slice(2)) {
+  const jsonFlag = argv.includes('--json')
+  const appendFlag = argv.includes('--append')
+  const stripped = argv.filter((a) => a !== '--json' && a !== '--append')
+  const { value: outFile, rest: args } = extractOption(stripped, ['-o', '--out', '--output', '--log-file'])
+  const outputPath = outFile || process.env.AAP_DIAG_OUTPUT_FILE || null
+  const finalize = (exitCode, output, payload) => {
+    const written = writeAapOutputFile(outputPath, payload, output, { append: appendFlag })
+    return { exitCode, output, outputFile: written, payload }
+  }
+
+  const cmd = args[0]
+
+  if (cmd === 'doctor' || cmd === 'conformance') {
+    const doc = runAapDoctor()
+    const output = jsonFlag
+      ? JSON.stringify(doc, null, 2)
+      : [`AAP Doctor: ${doc.healthy ? 'HEALTHY' : 'UNHEALTHY'}`, ...doc.checks.map((c) => `  [${c.status.toUpperCase()}] ${c.name}: ${c.detail}`)].join(NL)
+    return finalize(doc.healthy ? 0 : 1, output, doc)
+  }
+
+  if (cmd === 'errors') {
+    const code = args[1]
+    if (code) {
+      const entry = AAP_ERROR_CATALOG[code.toUpperCase()]
+      if (!entry) {
+        const payload = { error: `Unknown code: ${code}` }
+        return finalize(1, jsonFlag ? JSON.stringify(payload) : payload.error, payload)
+      }
+      const output = jsonFlag ? JSON.stringify(entry, null, 2) : `${entry.code} [${entry.level}] — ${entry.message}${NL}  Hint: ${entry.hint}`
+      return finalize(0, output, entry)
+    }
+    const all = Object.values(AAP_ERROR_CATALOG)
+    const output = jsonFlag ? JSON.stringify(all, null, 2) : all.map((e) => `${e.code} [${e.level}] — ${e.message}`).join(NL)
+    return finalize(0, output, all)
+  }
+
+  if (cmd === 'inspect') {
+    const file = args[1]
+    if (!file) {
+      return finalize(1, 'Usage: node tools/aap-validate/index.js inspect <descriptor.json> [--json] [-o|--output <file>]', {
+        error: 'missing_file',
+      })
+    }
+    const descriptor = JSON.parse(readFileSync(file, 'utf8'))
+    const info = inspectDescriptor(descriptor)
+    return finalize(info.valid ? 0 : 1, JSON.stringify(info, null, 2), info)
+  }
+
+  const file = cmd === 'validate' ? args[1] : cmd
   if (!file) {
-    console.error('Usage: node tools/aap-validate/index.js <descriptor.json>')
-    process.exit(1)
+    return finalize(
+      1,
+      'Usage: node tools/aap-validate/index.js <descriptor.json|doctor|inspect|errors> [--json] [-o|--output <file>]',
+      { error: 'missing_command' },
+    )
   }
   let descriptor
   try {
     descriptor = JSON.parse(readFileSync(file, 'utf8'))
   } catch (e) {
-    console.error(`Failed to parse ${file}: ${e.message}`)
-    process.exit(1)
+    const payload = { valid: false, file, error: e.message }
+    return finalize(1, `Failed to parse ${file}: ${e.message}`, payload)
   }
   const result = validate(descriptor)
   if (result.valid) {
-    console.log('✓ Valid AAP action descriptor')
-  } else {
-    console.error('✗ Invalid:', result.errors.join(', '))
-    process.exit(1)
+    const payload = { valid: true, file }
+    return finalize(0, jsonFlag ? JSON.stringify(payload, null, 2) : '✓ Valid AAP action descriptor', payload)
   }
+  const payload = { valid: false, errors: result.errors }
+  return finalize(
+    1,
+    jsonFlag ? JSON.stringify(payload, null, 2) : `✗ Invalid: ${result.errors.join(', ')}`,
+    payload,
+  )
+}
+
+export { canonicalJson, sha256Hex, AAP_ERROR_CATALOG, lookupAapError }
+
+// CLI
+if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
+  const { exitCode, output } = runAapCli(process.argv.slice(2))
+  if (exitCode === 0) console.log(output)
+  else console.error(output)
+  process.exit(exitCode)
 }
