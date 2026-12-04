@@ -1,5 +1,7 @@
 # AAP — Agent Action Protocol
 
+[![CI](https://github.com/fusionlayerapp/aap/actions/workflows/ci.yml/badge.svg)](https://github.com/fusionlayerapp/aap/actions/workflows/ci.yml)
+
 **Operator/tool/action descriptions that cross AI vendor boundaries.**
 
 AAP describes *what an agent can do*. Its sibling [UACP](https://github.com/hn2/uacp) describes *what an agent knows*.

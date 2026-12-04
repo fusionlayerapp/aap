@@ -1,0 +1,43 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - name: Validate every example descriptor
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const { execFileSync } = require("node:child_process");
+            function walk(dir) {
+              for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+                const p = path.join(dir, e.name);
+                if (e.isDirectory()) walk(p);
+                else if (e.name.endsWith(".json")) {
+                  const isInvalid = /invalid/i.test(p);
+                  let ok = true;
+                  try { execFileSync("node", ["tools/aap-validate/index.js", p], { stdio: "inherit" }); }
+                  catch { ok = false; }
+                  if (isInvalid && ok) { console.error("Invalid example unexpectedly passed:", p); process.exit(1); }
+                  if (!isInvalid && !ok) { console.error("Valid example failed:", p); process.exit(1); }
+                }
+              }
+            }
+            walk("examples");
+          '
