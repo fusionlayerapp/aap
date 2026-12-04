@@ -1,10 +1,10 @@
 {
   "name": "aap",
   "version": "0.1.0",
-  "description": "AAP — Agent Action Protocol Specification, Schemas & Conformance Validator",
+  "description": "AAP \u2014 Agent Action Protocol Specification, Schemas & Conformance Validator",
   "type": "module",
   "scripts": {
-    "test": "node --test tools/aap-validate/__tests__/validate.test.js",
+    "test": "node --test tools/aap-validate/__tests__/validate.test.js tools/aap-validate/__tests__/schema.test.js",
     "validate": "node tools/aap-validate/index.js"
   },
   "workspaces": [
@@ -14,5 +14,9 @@
   "repository": {
     "type": "git",
     "url": "https://github.com/fusionlayerapp/aap.git"
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1"
   }
 }
