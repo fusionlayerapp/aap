@@ -1,5 +1,5 @@
 {
-  "aap_version": "0.1",
+  "aap_version": "0.2",
   "id": "f1a3e5c7-2222-0000-bbbb-000000000002",
   "name": "anthropic__computer_use",
   "version": "1.0.0",
@@ -36,5 +36,5 @@
   },
   "vendor": "anthropic",
   "tags": ["computer-use", "ui-automation"],
-  "descriptor_signature": "sha256:e91f30c23d632d46212a3bc9a840a81e423b5ba99b84a8f47130c6a36a2d2342"
+  "descriptor_signature": "sha256:205554ebfe0f64c81c534358cb541bb119183d03085225c996a4f1e56b8c3bb9"
 }

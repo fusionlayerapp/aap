@@ -5,7 +5,7 @@ export const AAP_ERROR_CATALOG = Object.freeze({
     category: 'schema',
     retryable: false,
     message: 'AAP action descriptor is missing required fields or contains unknown properties.',
-    hint: 'Ensure aap_version="0.1", id, name, version, description, side_effects, input_schema, and descriptor_signature are valid.',
+    hint: 'Ensure aap_version ("0.2" or "0.1"), id, name, version, description, side_effects, input_schema, and descriptor_signature are valid.',
   },
   E_AAP_SIGNATURE_MISMATCH: {
     code: 'E_AAP_SIGNATURE_MISMATCH',
