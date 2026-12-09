@@ -34,7 +34,10 @@ const NAME_PATTERN = /^[a-z][a-z0-9_]*$/
 const SEMVER_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?(?:\+[0-9A-Za-z-]+(?:\.[0-9A-Za-z-]+)*)?$/
 const SHA256_SIG_PATTERN = /^sha256:[0-9a-f]{64}$/
 
-// additionalProperties: false in schema/action-descriptor.schema.json — kept in sync with it.
+export const DEFAULT_AAP_VERSION = '0.2'
+export const SUPPORTED_AAP_VERSIONS = Object.freeze(['0.1', '0.2'])
+
+// additionalProperties: false in schema/v0.2/action-descriptor.schema.json — kept in sync with it.
 const KNOWN_ROOT_KEYS = new Set([
   'aap_version', 'id', 'name', 'version', 'description', 'side_effects',
   'input_schema', 'descriptor_signature', 'output_schema', 'authorization',
@@ -68,7 +71,7 @@ function sha256Hex(s) {
   return createHash('sha256').update(s, 'utf8').digest('hex')
 }
 
-export function validate(descriptor) {
+export function validate(descriptor, options = {}) {
   const errors = []
 
   if (!descriptor || typeof descriptor !== 'object') {
@@ -89,7 +92,14 @@ export function validate(descriptor) {
   }
 
   // aap_version
-  if (descriptor.aap_version !== '0.1') errors.push('aap_version_must_be_0_1')
+  const expectedVersion = options?.version
+  if (expectedVersion) {
+    if (descriptor.aap_version !== expectedVersion) {
+      errors.push(`aap_version_must_be_${String(expectedVersion).replace(/\./g, '_')}`)
+    }
+  } else if (!SUPPORTED_AAP_VERSIONS.includes(descriptor.aap_version)) {
+    errors.push('aap_version_unsupported')
+  }
 
   // id
   if (typeof descriptor.id !== 'string' || descriptor.id.length < 1 || descriptor.id.length > 256) {
@@ -268,8 +278,11 @@ export function inspectDescriptor(descriptor) {
   const clone = JSON.parse(JSON.stringify(descriptor || {}))
   delete clone.descriptor_signature
   const computed = sha256Hex(canonicalJson(clone))
+  const protocolVersion = SUPPORTED_AAP_VERSIONS.includes(descriptor?.aap_version)
+    ? descriptor.aap_version
+    : DEFAULT_AAP_VERSION
   return {
-    protocol: 'AAP/0.1',
+    protocol: `AAP/${protocolVersion}`,
     valid: res.valid,
     id: descriptor?.id || null,
     name: descriptor?.name || null,
@@ -287,7 +300,7 @@ export function inspectDescriptor(descriptor) {
 
 export function runAapDoctor() {
   const sample = {
-    aap_version: '0.1',
+    aap_version: DEFAULT_AAP_VERSION,
     id: 'doc-1',
     name: 'doctor_probe',
     version: '1.0.0',
@@ -296,12 +309,12 @@ export function runAapDoctor() {
     input_schema: { type: 'object' },
   }
   sample.descriptor_signature = `sha256:${sha256Hex(canonicalJson(sample))}`
-  const res = validate(sample)
+  const res = validate(sample, { version: DEFAULT_AAP_VERSION })
   const checks = [
     { name: 'canonical_descriptor_signing', status: res.valid ? 'ok' : 'error', detail: 'Canonical JSON + SHA-256 signature verified' },
     { name: 'error_catalog', status: Object.keys(AAP_ERROR_CATALOG).length >= 5 ? 'ok' : 'error', detail: `${Object.keys(AAP_ERROR_CATALOG).length} structured error codes registered` },
   ]
-  return { healthy: checks.every((c) => c.status === 'ok'), protocol: 'AAP/0.1', checks }
+  return { healthy: checks.every((c) => c.status === 'ok'), protocol: `AAP/${DEFAULT_AAP_VERSION}`, checks }
 }
 
 export function writeAapOutputFile(filePath, payload, textOutput, { append = false } = {}) {
@@ -349,7 +362,8 @@ export function runAapCli(argv = process.argv.slice(2)) {
   const jsonFlag = argv.includes('--json')
   const appendFlag = argv.includes('--append')
   const stripped = argv.filter((a) => a !== '--json' && a !== '--append')
-  const { value: outFile, rest: args } = extractOption(stripped, ['-o', '--out', '--output', '--log-file'])
+  const { value: specVersion, rest: argsAfterVer } = extractOption(stripped, ['--spec-version'])
+  const { value: outFile, rest: args } = extractOption(argsAfterVer, ['-o', '--out', '--output', '--log-file'])
   const outputPath = outFile || process.env.AAP_DIAG_OUTPUT_FILE || null
   const finalize = (exitCode, output, payload) => {
     const written = writeAapOutputFile(outputPath, payload, output, { append: appendFlag })
@@ -409,7 +423,7 @@ export function runAapCli(argv = process.argv.slice(2)) {
     const payload = { valid: false, file, error: e.message }
     return finalize(1, `Failed to parse ${file}: ${e.message}`, payload)
   }
-  const result = validate(descriptor)
+  const result = validate(descriptor, specVersion ? { version: specVersion } : {})
   if (result.valid) {
     const payload = { valid: true, file }
     return finalize(0, jsonFlag ? JSON.stringify(payload, null, 2) : '✓ Valid AAP action descriptor', payload)

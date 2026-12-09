@@ -4,9 +4,9 @@
 
 **Operator/tool/action descriptions that cross AI vendor boundaries.**
 
-AAP describes *what an agent can do*. Its sibling [UACP](https://github.com/hn2/uacp) describes *what an agent knows*.
+AAP describes *what an agent can do*. Its sibling [UACP](https://github.com/fusionlayerapp/uacp) describes *what an agent knows*.
 
-Spun out of UACP per ADR 0038. Sibling protocols: [UACP](https://github.com/hn2/uacp) (context payloads), [Capture-Manifest](https://github.com/hn2/capture-manifest) (capture provenance).
+Spun out of UACP per ADR 0038. Sibling protocols: [UACP](https://github.com/fusionlayerapp/uacp) (context payloads), [Capture-Manifest](https://github.com/fusionlayerapp/capture-manifest) (capture provenance).
 
 ## Problem
 
@@ -14,8 +14,8 @@ Every AI vendor describes callable tools/actions differently: MCP tool schemas, 
 
 ## Spec
 
-- [`spec/v0.1/AAP.md`](spec/v0.1/AAP.md) — normative specification
-- [`schema/action-descriptor.schema.json`](schema/action-descriptor.schema.json) — JSON Schema
+- [`spec/v0.2/AAP.md`](spec/v0.2/AAP.md) — normative specification (v0.2; previous [`spec/v0.1/AAP.md`](spec/v0.1/AAP.md))
+- [`schema/v0.2/action-descriptor.schema.json`](schema/v0.2/action-descriptor.schema.json) — JSON Schema (v0.2; previous [`schema/action-descriptor.schema.json`](schema/action-descriptor.schema.json))
 - [`examples/`](examples/) — concrete descriptors: MCP search_web, Anthropic computer_use, OpenAI get_weather
 
 ## Validate a descriptor
@@ -38,7 +38,7 @@ Exit code 0 = valid. Exit code 1 = validation errors. Exit code 2 = cannot read 
 
 ```json
 {
-  "aap_version": "0.1",
+  "aap_version": "0.2",
   "id": "e8a2b4c6-1111-0000-aaaa-000000000001",
   "name": "search_web",
   "version": "1.0.0",
@@ -69,7 +69,7 @@ Exit code 0 = valid. Exit code 1 = validation errors. Exit code 2 = cannot read 
   },
   "invocation": { "mode": "sync", "timeout_ms": 10000, "idempotent": true },
   "vendor": "generic",
-  "descriptor_signature": "sha256:8831d493a172e0e1a7e7effb62df05f559531b2118053000d8eab3e8caffbe66"
+  "descriptor_signature": "sha256:dc323b033d42fd4667da41cc1a51332bc6f4068ec47d5e0f7e25d2e1ac6d246a"
 }
 ```
 
@@ -77,9 +77,9 @@ Exit code 0 = valid. Exit code 1 = validation errors. Exit code 2 = cannot read 
 
 ## How to implement
 
-1. Write an Action Descriptor JSON document for your action, following [`schema/action-descriptor.schema.json`](schema/action-descriptor.schema.json) — see the worked example above and the rest of [`examples/`](examples/) for the MCP, Anthropic and OpenAI shapes.
+1. Write an Action Descriptor JSON document for your action, following [`schema/v0.2/action-descriptor.schema.json`](schema/v0.2/action-descriptor.schema.json) — see the worked example above and the rest of [`examples/`](examples/) for the MCP, Anthropic and OpenAI shapes.
 2. Validate it: `node tools/aap-validate/index.js my-action.json`.
-3. Ship the descriptor next to your tool/operator. Any AAP-aware caller can read `input_schema`/`output_schema` without vendor-specific glue, and you can map it to a specific vendor's native tool format using the tables in [§8 of the spec](spec/v0.1/AAP.md).
+3. Ship the descriptor next to your tool/operator. Any AAP-aware caller can read `input_schema`/`output_schema` without vendor-specific glue, and you can map it to a specific vendor's native tool format using the tables in [§8 of the spec](spec/v0.2/AAP.md).
 
 ## Run tests
 
@@ -97,7 +97,7 @@ An **Action Descriptor** describes a callable action:
 - `invocation` — sync/async/streaming, timeout, idempotent
 
 Designed to round-trip with MCP, OpenAI function definitions, and Anthropic tool-use.
-See [§8 of the spec](spec/v0.1/AAP.md) for mapping tables.
+See [§8 of the spec](spec/v0.2/AAP.md) for mapping tables.
 
 ## License
 

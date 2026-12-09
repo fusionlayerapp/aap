@@ -1,5 +1,5 @@
 {
-  "aap_version": "0.1",
+  "aap_version": "0.2",
   "id": "e8a2b4c6-1111-0000-aaaa-000000000001",
   "name": "search_web",
   "version": "1.0.0",
@@ -39,5 +39,5 @@
     "idempotent": true
   },
   "vendor": "generic",
-  "descriptor_signature": "sha256:8831d493a172e0e1a7e7effb62df05f559531b2118053000d8eab3e8caffbe66"
+  "descriptor_signature": "sha256:dc323b033d42fd4667da41cc1a51332bc6f4068ec47d5e0f7e25d2e1ac6d246a"
 }

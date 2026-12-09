@@ -5,6 +5,7 @@ import { test, describe } from 'node:test'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import {
+  DEFAULT_AAP_VERSION,
   validate,
   canonicalJson,
   sha256Hex,
@@ -15,7 +16,7 @@ import {
 
 function makeDescriptor(overrides = {}) {
   const base = {
-    aap_version: '0.1',
+    aap_version: DEFAULT_AAP_VERSION,
     id: 'a1b2c3d4-0000-0000-0000-000000000001',
     name: 'search_web',
     version: '1.0.0',
@@ -90,9 +91,26 @@ describe('missing required fields', () => {
 
 describe('field validation', () => {
   test('wrong aap_version rejected', () => {
-    const r = validate(makeDescriptor({ aap_version: '0.2' }))
+    const r = validate(makeDescriptor({ aap_version: '0.3' }))
     assert.equal(r.valid, false)
-    assert.ok(r.errors.includes('aap_version_must_be_0_1'))
+    assert.ok(r.errors.includes('aap_version_unsupported'))
+
+    const rV01 = validate(makeDescriptor({ aap_version: '0.2' }), { version: '0.1' })
+    assert.equal(rV01.valid, false)
+    assert.ok(rV01.errors.includes('aap_version_must_be_0_1'))
+
+    const rV02 = validate(makeDescriptor({ aap_version: '0.1' }), { version: '0.2' })
+    assert.equal(rV02.valid, false)
+    assert.ok(rV02.errors.includes('aap_version_must_be_0_2'))
+  })
+
+  test('both v0.1 and v0.2 descriptors pass validation', () => {
+    const d01 = makeDescriptor({ aap_version: '0.1' })
+    const d02 = makeDescriptor({ aap_version: '0.2' })
+    assert.equal(validate(d01).valid, true)
+    assert.equal(validate(d01, { version: '0.1' }).valid, true)
+    assert.equal(validate(d02).valid, true)
+    assert.equal(validate(d02, { version: '0.2' }).valid, true)
   })
 
   test('name starting with digit rejected', () => {
@@ -358,6 +376,7 @@ describe('distributed execution_plane, egress_class, and economy (#12)', () => {
   test('AAP doctor, inspectDescriptor, and errors CLI commands (#14)', () => {
     const doc = runAapDoctor()
     assert.equal(doc.healthy, true)
+    assert.equal(doc.protocol, 'AAP/0.2')
 
     const cliDoc = runAapCli(['doctor', '--json'])
     assert.equal(cliDoc.exitCode, 0)
@@ -367,9 +386,13 @@ describe('distributed execution_plane, egress_class, and economy (#12)', () => {
     assert.equal(cliErr.exitCode, 0)
     assert.equal(JSON.parse(cliErr.output).code, 'E_AAP_SIGNATURE_MISMATCH')
 
-    const inspected = inspectDescriptor(makeDescriptor())
-    assert.equal(inspected.valid, true)
-    assert.equal(inspected.protocol, 'AAP/0.1')
+    const inspectedV02 = inspectDescriptor(makeDescriptor())
+    assert.equal(inspectedV02.valid, true)
+    assert.equal(inspectedV02.protocol, 'AAP/0.2')
+
+    const inspectedV01 = inspectDescriptor(makeDescriptor({ aap_version: '0.1' }))
+    assert.equal(inspectedV01.valid, true)
+    assert.equal(inspectedV01.protocol, 'AAP/0.1')
   })
 
   test('runAapCli writes to CLI and optional --output file (#15)', async () => {

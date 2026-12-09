@@ -1,5 +1,5 @@
 {
-  "aap_version": "0.1",
+  "aap_version": "0.2",
   "id": "a9b7c5d3-3333-0000-cccc-000000000003",
   "name": "get_current_weather",
   "version": "1.0.0",
@@ -35,5 +35,5 @@
   },
   "vendor": "generic",
   "tags": ["weather"],
-  "descriptor_signature": "sha256:647f7899a738b1d7cccce0d8db0cc34dc46320f6a408fb84e7d4bb122d943fd3"
+  "descriptor_signature": "sha256:1623d0577aae2cf683ceb9c4f82255310250ccf719bfe3ddf8e8f47b3c3986fc"
 }
