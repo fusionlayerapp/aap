@@ -4,6 +4,8 @@
 
 **Operator/tool/action descriptions that cross AI vendor boundaries.**
 
+> **Status:** archived 2026-12-18, not maintained. The Model Context Protocol tool definition (`inputSchema`, `outputSchema`, behaviour annotations) covers the same ground and has broad vendor support: use MCP (https://modelcontextprotocol.io) instead.
+
 AAP describes *what an agent can do*. Its sibling [UACP](https://github.com/fusionlayerapp/uacp) describes *what an agent knows*.
 
 Spun out of UACP per ADR 0038. Sibling protocols: [UACP](https://github.com/fusionlayerapp/uacp) (context payloads), [Capture-Manifest](https://github.com/fusionlayerapp/capture-manifest) (capture provenance).
@@ -73,7 +75,7 @@ Exit code 0 = valid. Exit code 1 = validation errors. Exit code 2 = cannot read 
 }
 ```
 
-`side_effects: ["network"]` tells a caller this action makes an outbound call before it invokes it. `invocation.idempotent: true` tells a retry layer it is safe to retry on timeout. `descriptor_signature` is the SHA-256 of the descriptor's own canonical JSON (with the signature field removed), so a caller can detect a tampered or stale descriptor.
+`side_effects: ["network"]` tells a caller this action makes an outbound call before it invokes it. `invocation.idempotent: true` tells a retry layer it is safe to retry on timeout. `descriptor_signature` is the SHA-256 of the descriptor's own canonical JSON (with the signature field removed), so a caller can detect a stale or accidentally changed descriptor. It is an unkeyed digest: it does not prove who wrote the descriptor and does not detect deliberate tampering.
 
 ## How to implement
 
